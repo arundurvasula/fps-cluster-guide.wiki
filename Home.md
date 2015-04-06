@@ -1,6 +1,6 @@
 # Foundation Plant Services Cluster Guide
 
-by Arun Durvasula
+by Arun Durvasula with help from the [Ross-Ibarra lab](https://github.com/RILAB/lab-docs/wiki)
 
 Welcome to the FPS cluster usage guide! Please read this document fully before working on the cluster.
 
@@ -76,7 +76,15 @@ Never *ever* use spaces in your filenames. Linux uses spaces to delimit argument
 The cluster is a linux computer, which has a standard hierarchy of folders. Each user gets a home directory, located at `/home/<username>`. We also have a group directory, located at `/group/fps` which everyone has access to. Because we want everyone to be able to access the data files and run analyses on them, we will store all data and results in `/group/fps`. However, because everyone will have access to these files, you have to be very careful when removing or modifying files because other people may be using them. Please check with other members of the lab before removing/modifying files.
 
 - `/group/fps/software`: this directory contains the exectuable programs that we will use. This directory only contains software that isn't installed on a system-wide basis.
-- `/group/fps/data`: this directory contains all the data that we will be using. 
+- `/group/fps/data`: this directory contains all the data that we will be using.
+- `/group/fps/scripts`: this directory contains the scripts we will use to run our anaylses. This directory should be backed up with git and should be on Github.
+
+#### Scripts
+
+Here is a list of the scripts that are in the `/group/fps/scripts` folder:
+
+- `idba_assemble.sh <file.fastq.gz>`: this script submits a job that uses IDBA_UD to assemble sequences
+- `blast.sh <contigs.fa>` : this script submits a job that runs blast on a list of contigs.
 
 
 ### Removing temporary files
@@ -85,7 +93,84 @@ Assembly creates a lot of temporary files that we do not need after the assembly
 
 
 ## fps-init.sh
-Run this program to set up your environment and install the necessary software.
+[need to write this] -Arun
+
+Run this script to set up your environment and install the necessary software.
 
 - install R packages
 - add `/group/fps/software` to path
+
+
+## Running analyses
+
+In order to run analyses, we will need to submit jobs to the cluster queueing system. The cluster uses a program called slurm to manage its queue. In order to submit jobs to slurm, you will need to write a slurm script. The following example will walk you through how to do that:
+
+*Note: most tasks you need to do will already have a script written for them. This information is useful if you need to write a new script.*
+
+### An Example Slurm Batch Script Header
+
+We wrap our jobs in little batch scripts, which is nice because these
+also help make steps reproducible. We'll see how to write batch
+scripts for Slurm in the next section, but suppose we had one written
+called `steve.sh`. To keep your directory organized, I usually
+keep a `scripts/` directory (or even `slurm-scripts/` if you have lots
+of other little scripts). 
+
+I like to organize each of my projects in their own directory in a
+general `~/projects/` directory. In each project directory, I make a
+directory called `slurm-log` for Slurm's logs. Tip: use these logs, as
+these are **very** helpful in debugging. I separate them from my
+project because they fill up directories rather quickly.
+
+Let's look at an example batch script header for a job called `steve`
+(which is run with script `steve.sh`) that's in a project directory
+named `your-cool-project` (you're going to change these parts).
+
+	#!/bin/bash -l
+	#SBATCH -D /home/vince251/projects/your-cool-project/
+	#SBATCH -o /home/vince251/projects/your-cool-project/slurm-log/steve-stdout-%j.txt
+	#SBATCH -e /home/vince251/projects/your-cool-project/slurm-log/steve-stderr-%j.txt
+	#SBATCH -J steve
+	set -e
+	set -u
+
+    # insert your script here
+
+ - `-D` sets your project directory.
+ - `-o` sets where standard output (of your batch script) goes.
+ - `-e` sets where standard error (of your batch script) goes.
+ - `-J` sets the job name.
+
+Note that the programs in your batch script can redirect their output
+however they like — something you will like want to do. This is the
+standard output and standard error of the batch script itself.
+
+Also note that these directories must already be made — Slurm will not
+create them if they don't exist. If they don't exist, `sbatch` will
+not work and die silently (since there's no place to write standard
+error). If you keep trying something and it doesn't log the error,
+make sure all these directories exist.
+
+As mentioned, the jobname is how you distinguish your jobs in
+`squeue`. If we ran this, we'd see "steve" in the JOBS column.
+
+### An example script
+
+Try running this test script:
+
+    #!/bin/bash -l
+    #SBATCH -D /home/USERNAME
+    #SBATCH -J bob
+    #SBATCH -o /home/USERNAME/out-%j.txt
+    #SBATCH -e /home/USERNAME/error-%j.txt
+    #SBATCH --array=1-9
+
+    bob=( 1 1 1 2 2 2 3 3 3 )
+    sue=( 1 2 3 1 2 3 1 2 3 )
+
+    block=${bob[$SLURM_ARRAY_TASK_ID]}
+    min=${sue[$SLURM_ARRAY_TASK_ID]}
+
+    echo "$block is $min" 
+
+Make sure you switch your user name for USERNAME.  You should see a bunch of files named "error" and "out" show up in your home directory.  Try launching this using `sbatch -p bigmem` and `sbatch -p serial` to make sure you have access to both queues.
